@@ -1,14 +1,87 @@
-import { useState } from "react";
-import products from "./data/products";
-import ProductCard from "./components/ProductCard";
 
-const CATEGORIES = ["For You", "Electronics", "Mobiles", "Fashion"];
+   
+import { useEffect, useState } from "react";
+import { Link, Route, Routes } from "react-router-dom";
+import ProductCard from "./components/ProductCard";
+import ProductDetail from "./pages/ProductDetail";
+
+const CATEGORIES = [
+  "For You",
+  "Electronics",
+  "Fashion",
+  "Mobiles",
+  "Home & Living",
+  "Beauty",
+  "Fragrances",
+  "Groceries",
+];
+
+const CATEGORY_SLUGS = {
+  "For You": null,
+  Electronics: ["laptops", "tablets", "smartphones", "mobile-accessories"],
+  Fashion: [
+    "mens-shirts",
+    "mens-shoes",
+    "mens-watches",
+    "womens-dresses",
+    "womens-shoes",
+    "womens-watches",
+    "womens-bags",
+    "womens-jewellery",
+    "tops",
+    "sunglasses",
+  ],
+  Mobiles: ["smartphones", "mobile-accessories"],
+  "Home & Living": ["furniture", "home-decoration", "kitchen-accessories"],
+  Beauty: ["beauty", "skin-care"],
+  Fragrances: ["fragrances"],
+  Groceries: ["groceries"],
+};
 
 export default function App() {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [cart, setCart] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("For You");
   const [isCartOpen, setIsCartOpen] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadProducts() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch("https://dummyjson.com/products?limit=100");
+        if (!response.ok) {
+          throw new Error(`Failed to fetch products (${response.status})`);
+        }
+        const data = await response.json();
+        if (!ignore) {
+          setProducts(data.products || []);
+        }
+      } catch (err) {
+        if (!ignore) {
+          setError(
+            err.message || "Unable to load products right now. Please try again."
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadProducts();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleAddToCart = (product) => {
     setCart((prev) => {
@@ -20,7 +93,13 @@ export default function App() {
       }
       return [
         ...prev,
-        { id: product.id, title: product.title, price: product.price, qty: 1 },
+        {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          thumbnail: product.thumbnail || product.images?.[0] || "",
+          qty: 1,
+        },
       ];
     });
   };
@@ -43,8 +122,10 @@ export default function App() {
   const totalPrice = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 
   const filteredProducts = products.filter((product) => {
+    const allowedCategories = CATEGORY_SLUGS[selectedCategory];
+    const slug = (product.category || "").toLowerCase();
     const matchesCategory =
-      selectedCategory === "For You" || product.category === selectedCategory;
+      !allowedCategories || allowedCategories.includes(slug);
     const matchesSearch = product.title
       .toLowerCase()
       .includes(searchQuery.toLowerCase());
@@ -54,7 +135,9 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="store-header">
-        <div className="brand">OmniStore</div>
+        <Link to="/" className="brand">
+          OmniStore
+        </Link>
 
         <input
           type="text"
@@ -89,19 +172,56 @@ export default function App() {
         ))}
       </nav>
 
-      <main className="product-grid">
-        {filteredProducts.length > 0 ? (
-          filteredProducts.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onAddToCart={handleAddToCart}
-            />
-          ))
-        ) : (
-          <p className="empty-message">No products found</p>
-        )}
-      </main>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <main className="main-content">
+              {loading && <p className="status-message">Loading products...</p>}
+
+              {!loading && error && (
+                <p className="error-message">
+                  Could not load products: {error}
+                </p>
+              )}
+
+              {!loading && !error && (
+                <div className="product-grid">
+                  {filteredProducts.length > 0 ? (
+                    filteredProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        onAddToCart={handleAddToCart}
+                      />
+                    ))
+                  ) : (
+                    <p className="empty-message">No products found</p>
+                  )}
+                </div>
+              )}
+            </main>
+          }
+        />
+
+        <Route
+          path="/product/:id"
+          element={<ProductDetail onAddToCart={handleAddToCart} />}
+        />
+
+        <Route
+          path="*"
+          element={
+            <section className="not-found">
+              <h2>404 - Page Not Found</h2>
+              <p>That page does not exist.</p>
+              <Link to="/" className="back-link">
+                ← Back to home
+              </Link>
+            </section>
+          }
+        />
+      </Routes>
 
       {isCartOpen && (
         <div className="cart-overlay" onClick={() => setIsCartOpen(false)}>
@@ -165,6 +285,13 @@ export default function App() {
                     <span>Total Amount</span>
                     <strong>₹{totalPrice}</strong>
                   </div>
+                  <button
+                    type="button"
+                    className="print-cart-btn"
+                    onClick={() => window.print()}
+                  >
+                    Print Summary
+                  </button>
                 </div>
               </>
             )}
